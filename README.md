@@ -17,9 +17,10 @@ Alvo: `Attrition_Flag` (cliente cancelou o cartão = 1).
 ├── notebooks/
 │   ├── eda.ipynb                             #análise exploratória
 │   ├── preprocess.ipynb                      #pré-processamento
-│   └── reduction.ipynb                       #PCA e seleção de características
-├── figures/                                  #gráficos (eda_*, pre_*, pca_*, fs_*, slide_*)
-├── results/                                  #tabelas do resumo, do PCA e da seleção
+│   ├── reduction.ipynb                       #PCA e seleção de características
+│   └── classifiers.ipynb                     #classificadores nas três versões
+├── figures/                                  #gráficos (eda_*, pre_*, pca_*, fs_*, clf_*, slide_*)
+├── results/                                  #tabelas do resumo, do PCA, da seleção e dos classificadores
 ├── docs/roteiro_slide_descricao.md           #roteiro de fala do slide de descrição
 └── requirements.txt
 ```
@@ -32,7 +33,7 @@ cd notebooks
 jupyter notebook
 ```
 
-Rode na ordem: `eda.ipynb` → `preprocess.ipynb` → `reduction.ipynb`. Os notebooks usam caminhos relativos à pasta `notebooks/`.
+Rode na ordem: `eda.ipynb` → `preprocess.ipynb` → `reduction.ipynb` → `classifiers.ipynb`. Os notebooks usam caminhos relativos à pasta `notebooks/`.
 
 ## Descrição do dataset
 
@@ -65,4 +66,24 @@ Tudo ajustado só no treino e aplicado no teste.
 
 ## Classificadores
 
-Use os pares de treino/teste de `data/processed/`. Vale comparar os modelos nas três versões: completa (37), PCA (31) e seleção (12).
+`notebooks/classifiers.ipynb`: 6 modelos comparados nas três versões dos dados: completa (37), PCA (31) e seleção (12).
+
+- Parte de `processed.csv` (sem escala) e refaz a mesma divisão 80/20. O z-score, o PCA (8 PCs) e a seleção (RFE com Random Forest, 12 características) ficam **dentro de um `Pipeline`**, então são reajustados em cada rodada da validação cruzada, sem vazamento.
+- `StratifiedKFold(5)`, `GridSearchCV` com `scoring="f1"`, `class_weight="balanced"` (o KNN não tem esse parâmetro). O teste só é usado na avaliação final.
+
+F1 na validação cruzada (treino): `figures/clf_f1_comparacao.png`
+
+| modelo | completa (37) | PCA (31) | seleção (12) |
+|---|---|---|---|
+| Regressão Logística | 0,648 | 0,520 | 0,633 |
+| KNN | 0,671 | 0,584 | 0,751 |
+| SVM (RBF) | 0,794 | 0,667 | 0,796 |
+| Árvore de Decisão | 0,802 | 0,545 | 0,804 |
+| Random Forest | 0,873 | 0,647 | 0,898 |
+| Gradient Boosting | **0,920** | 0,672 | 0,917 |
+
+- **Melhor modelo:** Gradient Boosting na versão completa. No teste: F1 0,907, recall 0,889, precisão 0,926, ROC-AUC 0,993 (289 de 325 cancelamentos identificados, 23 alarmes falsos). Matriz de confusão em `figures/clf_confusao.png`.
+- Completa e seleção são equivalentes: com 12 características o Gradient Boosting chega a F1 0,898 no teste.
+- A versão PCA é a pior em todos os modelos (queda de 0,09 a 0,26 no F1): os 8 PCs guardam 85,6% da variância, mas não a informação que separa as classes.
+- Linha de base (chute estratificado): F1 0,155.
+- Tabelas completas: `results/classifiers_cv.csv` e `results/classifiers_test.csv`. Curvas ROC e precisão-recall: `figures/clf_roc_pr.png`.
